@@ -1,0 +1,69 @@
+== Lab Ubuntu 24.04 (rikkei-lab-s08), 2026-12-15
+root@rikkei-lab:/quickbite-project# docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -color -verbose 2>&1 | tail -3; echo "actionlint exit code: ${PIPESTATUS[0]}"
+verbose: Found total 0 errors in 7 ms for .github/workflows/publish.yml
+verbose: Found total 0 errors in 10 ms for .github/workflows/ci.yml
+verbose: Found 0 errors in 2 files
+actionlint exit code: 0
+root@rikkei-lab:/quickbite-project# cat .github/workflows/ci.yml
+name: Pull and verify payment-service
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# GITHUB_TOKEN gets only what is listed here
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  pull-verify:
+    runs-on: ubuntu-latest
+    steps:
+      # Image references must be lowercase; the repo name is not
+      - name: Image name in lowercase
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:1.0.0" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR with GITHUB_TOKEN
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Pull image
+        run: docker pull "$IMAGE"
+
+      - name: Run verify container (detached)
+        run: |
+          docker run -d --name payment-verify -p 8080:8080 "$IMAGE"
+          for _ in $(seq 1 20); do
+            curl -fs http://localhost:8080/api/payment/ping && break
+            sleep 1
+          done
+          echo
+          docker ps --filter name=payment-verify --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+          curl -fs http://localhost:8080/api/payment/ping
+
+kaisento@host:~$ gh run list -R nvkhai238/DevOps_Rikkei_Session08_Ex04
+completed	success	Fix shellcheck warning in the verify step	Pull and verify payment-service	push	49360351020	17s
+completed	success	Declare packages: read and run the verify container	Pull and verify payment-service	push	49360076384	13s
+completed	success	Lowercase the image name, permissions without packages	Pull and verify payment-service	push	49359936678	11s
+completed	failure	Add pull workflow using the repository name as is	Pull and verify payment-service	push	49359850939	8s
+completed	success	Publish payment-service image	Publish payment-service image	workflow_dispatch	49359620463	50s
+
+== Publish run 49359620463 (packages: write)
+kaisento@host:~$ gh run view 49359620463 -R nvkhai238/DevOps_Rikkei_Session08_Ex04 --log | grep ...
+Log in to GHCR               | Login Succeeded
+Build and push               | 1.0.0: digest: sha256:afdab66507af7aed9c04b84f9913fa52649420eb50c44694cdab71b6f21310a0 size: 856
+
+== Run 49359850939: image name taken from the repo name as is
+kaisento@host:~$ gh run view 49359850939 -R nvkhai238/DevOps_Rikkei_Session08_Ex04 --log | grep ...
+Pull image                   | invalid reference format: repository name (nvkhai238/DevOps_Rikkei_Session08_Ex04) must be lowercase
+Pull image                   | ##[error]Process completed with exit code 1.
+
+== Run 49360351020: lowercase name + permissions packages: read
+kaisento@host:~$ gh run view 49360351020 -R nvkhai238/DevOps_Rikkei_Session08_Ex04 --log | grep ...
+Log in to GHCR with GITHUB_T | Login Succeeded
+Pull image                   | Status: Downloaded newer image for ghcr.io/nvkhai238/devops_rikkei_session08_ex04:1.0.0
+Run verify container (detach | {"status":"UP","service":"payment-service"}
+Run verify container (detach | payment-verify   ghcr.io/nvkhai238/devops_rikkei_session08_ex04:1.0.0   Up 3 seconds
+Run verify container (detach | {"status":"UP","service":"payment-service"}
+kaisento@host:~$ gh run view 49360351020 --json jobs --jq ...
+job pull-verify: success, started 2026-12-14T18:27:20Z, completed 2026-12-14T18:27:33Z
