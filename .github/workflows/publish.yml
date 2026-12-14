@@ -1,0 +1,27 @@
+# One-off helper: puts payment-service 1.0.0 into GHCR under this repo's name,
+# so ci.yml has an image to pull. Run it by hand from the Actions tab.
+name: Publish payment-service image
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Image name in lowercase
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:1.0.0" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push
+        working-directory: ex04/payment-service
+        run: |
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
