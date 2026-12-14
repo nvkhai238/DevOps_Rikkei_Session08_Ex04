@@ -4,12 +4,18 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   pull-verify:
     runs-on: ubuntu-latest
     steps:
+      - name: Image name in lowercase
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:1.0.0" >> "$GITHUB_ENV"
+
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Pull image
-        run: docker pull ghcr.io/${{ github.repository }}:1.0.0
+        run: docker pull "$IMAGE"
